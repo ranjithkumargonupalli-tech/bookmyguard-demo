@@ -19,10 +19,12 @@ window.Store = {
     const data = this.read();
     fn(data);
     this.write(data);
+    return data; // return updated data so caller can sync state immediately
   },
 
   _notify(data) {
-    this._lastSnapshot = JSON.stringify(data);
+    // NOTE: do NOT overwrite _lastSnapshot here.
+    // Let wrapped()/polling compare and update it so local updates propagate.
     this.listeners.forEach(fn => {
       try { fn(data); } catch (e) { console.error('listener error:', e); }
     });
@@ -33,30 +35,31 @@ window.Store = {
     return () => this.listeners.delete(fn);
   },
 
-  /* Fires `fn(state)` on start, on local writes, on cross-tab storage events,
-     and every 1.5s ONLY IF the stored JSON has actually changed. */
   startPolling(fn) {
     const initial = this.read();
     this._lastSnapshot = JSON.stringify(initial);
     fn(initial);
 
+    // Direct local write notification
     const wrapped = (data) => {
       const snap = JSON.stringify(data);
-      if (snap === this._lastSnapshot) return;
       this._lastSnapshot = snap;
       fn(data);
     };
 
     const unsubscribe = this.subscribe(wrapped);
 
+    // Cross-tab / external change polling
     const interval = setInterval(() => {
+      if (document.hidden) return;
       const data = this.read();
       const snap = JSON.stringify(data);
-      if (snap === this._lastSnapshot) return;   // ← no change, do nothing
+      if (snap === this._lastSnapshot) return;
       this._lastSnapshot = snap;
       fn(data);
     }, 1500);
 
+    // Instant cross-tab storage event
     const onStorage = (e) => {
       if (e.key !== KEY) return;
       const data = this.read();

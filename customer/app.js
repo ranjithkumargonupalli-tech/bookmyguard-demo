@@ -1564,7 +1564,7 @@ function confirmBooking() {
   const lat = wizard.lat != null ? wizard.lat : center.lat;
   const lng = wizard.lng != null ? wizard.lng : center.lng;
 
-  Store.update(s => {
+  const updated = Store.update(s => {
     s.bookings = s.bookings || {};
     s.bookings[bookingId] = {
       id: bookingId, ref,
@@ -1598,11 +1598,20 @@ function confirmBooking() {
     };
   });
 
+  // Force local state to reflect the just-saved booking before navigation
+  state = updated || Store.read();
+
   UI.toast(`Booking ${ref} created — waiting for agency`, 'success');
   resetWizard();
-  location.hash = `#/booking/${bookingId}`;
-}
 
+  const targetHash = `#/booking/${bookingId}`;
+  if (location.hash === targetHash) {
+    lastSig = null;
+    render(true);
+  } else {
+    location.hash = targetHash;
+  }
+}
 /* ── Bookings List ───────────────────────────────────────────────────── */
 function renderBookingsPage() {
   const all = getMyBookings();
