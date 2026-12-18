@@ -1204,3 +1204,62 @@ textarea:focus-visible {
 [data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: #3a4b70; }
 
 [data-theme="dark"] .leaflet-container { background: #0f1a2e; }
+
+/* ═══════════════════════════════════════════════════════════════
+   DARK MODE TOKENS (Global — all 4 dashboards + landing)
+   ═══════════════════════════════════════════════════════════════ */
+
+[data-theme="dark"] {
+  --bg: #0b1220;
+  --bg-elevated: #0f1a2e;
+  --card: #131c2e;
+  --card-glass: rgba(19, 28, 46, 0.88);
+  --border: #1f2b42;
+  --border-strong: #2a3a5c;
+  --text: #e8eefc;
+  --text-soft: #c7d2e8;
+  --muted: #8b9bb8;
+
+  --primary: #5b82f6;
+  --primary-dark: #93b4ff;
+  --primary-light: #1e2a55;
+  --primary-glow: rgba(91, 130, 246, 0.28);
+
+  --success: #10b981;
+  --success-light: #0d3a2a;
+  --danger: #ef4444;
+  --danger-light: #3a1418;
+  --warning: #f59e0b;
+  --warning-light: #3d2a09;
+  --purple: #8b5cf6;
+  --purple-light: #2a1a4d;
+  --orange: #f97316;
+  --orange-light: #3d1e08;
+  --teal: #14b8a6;
+  --teal-light: #0a3a34;
+
+  --gradient-primary: linear-gradient(135deg, #5b82f6, #8b5cf6);
+  --gradient-background: linear-gradient(135deg, #0b1220 0%, #101a30 50%, #0d1526 100%);
+
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 15px 40px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-xl: 0 25px 65px rgba(0, 0, 0, 0.55);
+}
+
+/* Force dark background on body when theme is dark */
+html[data-theme="dark"] body,
+[data-theme="dark"] body {
+  background: var(--gradient-background) !important;
+  color: var(--text);
+  background-attachment: scroll !important;
+}
+
+/* Ensure dark cards/borders */
+[data-theme="dark"] .card,
+[data-theme="dark"] .modal,
+[data-theme="dark"] .admin-sidebar,
+[data-theme="dark"] .admin-topbar {
+  background-color: var(--card);
+  color: var(--text);
+  border-color: var(--border);
+}
