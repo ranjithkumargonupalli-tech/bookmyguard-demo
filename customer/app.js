@@ -1,5 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   BOOKMYGUARD — CUSTOMER DASHBOARD (Enhanced: exact GPS + map picker)
+   BOOKMYGUARD — CUSTOMER DASHBOARD (Enhanced: dynamic area from GPS +
+   always-clickable wizard + exact coordinates)
    ═══════════════════════════════════════════════════════════════════════ */
 
 let state = null;
@@ -251,7 +252,7 @@ function doLogin() {
 
 function doLogout() { Auth.logout(); }
 
-/* ── Helpers ─────────────────────────────────────────────────────────── */
+/* ── Data helpers ────────────────────────────────────────────────────── */
 function getMyId() { return Auth.get().userId; }
 
 function getMyBookings() {
@@ -452,7 +453,7 @@ function exportCSV(rows, filename) {
   UI.toast(`Exported ${rows.length} rows`, 'success');
 }
 
-/* ── Distance + nearest area ─────────────────────────────────────────── */
+/* ── Distance + dynamic area helpers ─────────────────────────────────── */
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -463,12 +464,19 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function findNearestArea(lat, lng) {
+function getAreaCenter(area) {
+  if (!area) return null;
+  if (AREA_CENTERS[area.id]) return AREA_CENTERS[area.id];
+  if (area.center && area.center.lat != null) return area.center;
+  return null;
+}
+
+function findNearestExistingArea(lat, lng) {
   const areas = state.areas || [];
   let best = null;
   let bestDist = Infinity;
   for (const area of areas) {
-    const center = AREA_CENTERS[area.id];
+    const center = getAreaCenter(area);
     if (!center) continue;
     const d = haversineKm(lat, lng, center.lat, center.lng);
     if (d < bestDist) {
@@ -477,6 +485,62 @@ function findNearestArea(lat, lng) {
     }
   }
   return best;
+}
+
+/* Creates/selects a dynamic service area from reverse-geocoded city/state
+   when the customer is outside the seeded Karnataka pilot areas. */
+function ensureDynamicAreaFromGeo(geo, lat, lng) {
+  const g = geo || {};
+  const city = g.city || g.town || g.village || g.municipality || g.county || g.state_district || g.state || 'Detected Area';
+  const stateName = g.state || '';
+  const postcode = g.postcode || '';
+  const displayName = stateName && stateName.toLowerCase() !== city.toLowerCase()
+    ? `${city}, ${stateName}`
+    : city;
+
+  // 1. If near an existing seeded area (<45 km), keep it
+  const nearest = findNearestExistingArea(lat, lng);
+  if (nearest && nearest.distanceKm <= 45) {
+    wizard.areaId = nearest.areaId;
+    wizard.selectedAgencyId = null;
+    return nearest.areaId;
+  }
+
+  // 2. Otherwise find/create dynamic area for detected city/state
+  const slug = ('dyn_' + city + '_' + (stateName || '')).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40);
+  const candidateId = 'area_' + slug;
+
+  let existing = (state.areas || []).find(a =>
+    a.id === candidateId || (a.name || '').toLowerCase() === displayName.toLowerCase()
+  );
+  const finalId = existing ? existing.id : candidateId;
+
+  Store.update(s => {
+    s.areas = s.areas || [];
+    if (!s.areas.some(a => a.id === finalId)) {
+      s.areas.push({
+        id: finalId,
+        name: displayName,
+        pincodes: postcode ? [postcode] : [],
+        dynamic: true,
+        center: { lat, lng },
+      });
+    }
+    // Demo-only: allow approved agencies to cover the dynamically detected area
+    // so the user can complete the booking flow from anywhere in India.
+    Object.values(s.agencies || {}).forEach(ag => {
+      if (ag.status === 'APPROVED' || ag.psara?.status === 'APPROVED') {
+        ag.areas = ag.areas || [];
+        if (!ag.areas.includes(finalId)) ag.areas.push(finalId);
+      }
+    });
+  });
+
+  AREA_CENTERS[finalId] = { lat, lng };
+  state = Store.read();
+  wizard.areaId = finalId;
+  wizard.selectedAgencyId = null;
+  return finalId;
 }
 
 /* ── Sidebar ─────────────────────────────────────────────────────────── */
@@ -626,7 +690,6 @@ function render(force = false) {
   const root = document.getElementById('app');
   if (!root) return;
 
-  // Clear map references before DOM replacement
   wizardMap = null;
   wizardMarker = null;
 
@@ -963,14 +1026,14 @@ function coordBadgeHtml() {
   const cls = wizard.locationSource === 'GPS' ? 'gps' : wizard.locationSource === 'MAP_PIN' ? 'pin' : '';
   const acc = wizard.locationAccuracy ? ` · ±${wizard.locationAccuracy} m` : '';
   const src = wizard.locationSource ? ` · ${wizard.locationSource.replace('_', ' ')}` : '';
-  return `<span class="wz-coord-badge ${cls}" id="wz-coord-badge">📍 ${wizard.lat.toFixed(5)}, ${wizard.lng.toFixed(5)}${acc}${src}</span>`;
+  return `<span class="wz-coord-badge ${cls}" id="wz-coord-badge">📍 ${Number(wizard.lat).toFixed(5)}, ${Number(wizard.lng).toFixed(5)}${acc}${src}</span>`;
 }
 
 function renderWizardStep1() {
-  const btnDisabled = !canProceedStep1();
+  const missing = getStep1Missing();
   return `
     <div class="wizard-panel">
-      <div class="form-label">Service Category</div>
+      <div class="form-label" id="wz-cat-label">1. Service Category ${wizard.categoryId ? '✓' : '<span style="color: var(--danger); font-weight: 800;">* required</span>'}</div>
       <div class="cat-grid" id="wz-cat-grid" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px;">
         ${(state.categories || []).map(c => `
           <div class="cat-card ${wizard.categoryId === c.id ? 'selected' : ''}"
@@ -982,7 +1045,7 @@ function renderWizardStep1() {
           </div>`).join('')}
       </div>
 
-      <div class="form-label">Exact Location — Current Place</div>
+      <div class="form-label">2. Exact Location — Current Place</div>
       <div class="wz-loc-bar">
         <button type="button" id="wz-gps-btn" class="btn btn-primary btn-sm" onclick="useMyCurrentLocation()">
           📍 Use My Current Location
@@ -995,7 +1058,7 @@ function renderWizardStep1() {
         <div class="wz-map-hint">Click on map or drag the pin to set exact coordinates</div>
       </div>
 
-      <div class="form-label">Service Area (auto-detected from location)</div>
+      <div class="form-label">3. Service Area (auto-detected from location)</div>
       <div class="area-chips" id="wz-area-chips">
         ${(state.areas || []).map(a => `
           <button type="button" class="area-chip ${wizard.areaId === a.id ? 'selected' : ''}"
@@ -1006,15 +1069,17 @@ function renderWizardStep1() {
       </div>
 
       <div class="form-group">
-        <label class="form-label">Full Address / Landmark</label>
+        <label class="form-label">4. Full Address / Landmark</label>
         <input class="form-input" id="wz-address" placeholder="House / street / landmark"
                value="${escapeAttr(wizard.address)}"
                oninput="wizard.address = this.value; updateWizardButtonState()">
       </div>
 
-      <div style="display: flex; justify-content: space-between; margin-top: 16px;">
-        <span></span>
-        <button type="button" id="wz-next-1" class="btn btn-primary" onclick="wizardNext()" ${btnDisabled ? 'disabled' : ''}>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap;">
+        <span id="wz-missing-hint" style="font-size: 12px; color: var(--danger); font-weight: 600;">
+          ${missing.length ? 'Missing: ' + missing.join(', ') : ''}
+        </span>
+        <button type="button" id="wz-next-1" class="btn btn-primary" onclick="wizardNext()">
           Next: Schedule →
         </button>
       </div>
@@ -1023,8 +1088,6 @@ function renderWizardStep1() {
 
 function renderWizardStep2() {
   const minDate = new Date().toISOString().slice(0, 16);
-  const btnDisabled = !wizard.scheduledStart || Number(wizard.durationHrs) < 1 || Number(wizard.guardsRequired) < 1;
-
   return `
     <div class="wizard-panel">
       <div class="form-row">
@@ -1058,30 +1121,40 @@ function renderWizardStep2() {
 
       <div style="display: flex; justify-content: space-between; margin-top: 16px;">
         <button type="button" class="btn btn-secondary" onclick="wizardPrev()">← Back</button>
-        <button type="button" id="wz-next-2" class="btn btn-primary" onclick="wizardNext()" ${btnDisabled ? 'disabled' : ''}>
+        <button type="button" id="wz-next-2" class="btn btn-primary" onclick="wizardNext()">
           Next: Choose Agency →
         </button>
       </div>
     </div>`;
 }
 
+function getStep1Missing() {
+  const missing = [];
+  if (!wizard.categoryId) missing.push('Service Category');
+  if (!wizard.areaId) missing.push('Service Area');
+  if (wizard.lat == null || wizard.lng == null) missing.push('Exact Location');
+  if (!wizard.address.trim()) missing.push('Address');
+  return missing;
+}
+
 function canProceedStep1() {
-  return Boolean(
-    wizard.categoryId &&
-    wizard.areaId &&
-    wizard.address.trim() &&
-    wizard.lat != null &&
-    wizard.lng != null
-  );
+  return getStep1Missing().length === 0;
 }
 
 function updateWizardButtonState() {
+  const hint = document.getElementById('wz-missing-hint');
+  if (hint) {
+    const missing = getStep1Missing();
+    hint.textContent = missing.length ? 'Missing: ' + missing.join(', ') : '';
+  }
   const btn1 = document.getElementById('wz-next-1');
-  if (btn1) btn1.disabled = !canProceedStep1();
-
+  if (btn1) {
+    // Always clickable; wizardNext validates and guides the user
+    btn1.disabled = false;
+  }
   const btn2 = document.getElementById('wz-next-2');
   if (btn2) {
-    btn2.disabled = !(wizard.scheduledStart && Number(wizard.durationHrs) >= 1 && Number(wizard.guardsRequired) >= 1);
+    btn2.disabled = false;
   }
 }
 
@@ -1143,7 +1216,7 @@ function renderWizardStep3() {
         <div><strong>Service:</strong> ${escapeHtml(selectedCat?.name || '—')}</div>
         <div><strong>Area:</strong> ${escapeHtml(selectedArea?.name || '—')}</div>
         <div><strong>Address:</strong> ${escapeHtml(wizard.address || '—')}</div>
-        <div><strong>Exact coordinates:</strong> ${wizard.lat != null ? `${wizard.lat.toFixed(5)}, ${wizard.lng.toFixed(5)} (${escapeHtml((wizard.locationSource || 'PICKED').replace('_', ' '))})` : '—'}</div>
+        <div><strong>Exact coordinates:</strong> ${wizard.lat != null ? `${Number(wizard.lat).toFixed(5)}, ${Number(wizard.lng).toFixed(5)} (${escapeHtml((wizard.locationSource || 'PICKED').replace('_', ' '))})` : '—'}</div>
         <div><strong>When:</strong> ${wizard.scheduledStart ? UI.fmtDateTime(wizard.scheduledStart) : '—'}</div>
         <div><strong>Duration:</strong> ${wizard.durationHrs || 8}h × ${wizard.guardsRequired || 2} guard(s)</div>
       </div>
@@ -1183,12 +1256,25 @@ function updateCategorySelectionUI() {
       el.style.background = '';
     }
   });
+  const label = document.getElementById('wz-cat-label');
+  if (label) {
+    label.innerHTML = `1. Service Category ${wizard.categoryId ? '✓' : '<span style="color: var(--danger); font-weight: 800;">* required</span>'}`;
+  }
+}
+
+function renderAreaChipsIntoDom() {
+  const container = document.getElementById('wz-area-chips');
+  if (!container) return;
+  container.innerHTML = (state.areas || []).map(a => `
+    <button type="button" class="area-chip ${wizard.areaId === a.id ? 'selected' : ''}"
+            data-area-id="${a.id}"
+            onclick="selectWizardArea('${a.id}')">
+      ${escapeHtml(a.name)}${a.dynamic ? ' 📍' : ''}
+    </button>`).join('');
 }
 
 function updateAreaChipsUI() {
-  document.querySelectorAll('#wz-area-chips .area-chip').forEach(el => {
-    el.classList.toggle('selected', el.dataset.areaId === wizard.areaId);
-  });
+  renderAreaChipsIntoDom();
 }
 
 function updateCoordBadgeUI() {
@@ -1203,9 +1289,9 @@ function selectWizardArea(areaId) {
   wizard.areaId = areaId;
   wizard.selectedAgencyId = null;
 
-  // If no exact GPS/pin yet, set area center as default coordinates
   if (wizard.lat == null || wizard.lng == null || wizard.locationSource === 'AREA_CENTER') {
-    const center = AREA_CENTERS[areaId];
+    const area = (state.areas || []).find(a => a.id === areaId);
+    const center = getAreaCenter(area);
     if (center) {
       wizard.lat = center.lat;
       wizard.lng = center.lng;
@@ -1238,7 +1324,6 @@ function initWizardMap() {
   const el = document.getElementById('wz-map');
   if (!el || typeof L === 'undefined') return;
 
-  // If already initialized on this DOM element, just sync
   if (wizardMap && el._leaflet_id && document.body.contains(el)) {
     syncWizardMapToCoords(false);
     return;
@@ -1247,7 +1332,8 @@ function initWizardMap() {
   let lat = wizard.lat;
   let lng = wizard.lng;
   if (lat == null || lng == null) {
-    const fallback = AREA_CENTERS[wizard.areaId] || AREA_CENTERS.area_blr_c;
+    const area = (state.areas || []).find(a => a.id === wizard.areaId);
+    const fallback = getAreaCenter(area) || AREA_CENTERS.area_blr_c;
     lat = fallback.lat;
     lng = fallback.lng;
   }
@@ -1291,18 +1377,20 @@ function setWizardCoords(lat, lng, source, triggerReverseGeocode = true) {
     wizard.locationAccuracy = null;
   }
 
-  // Auto-match nearest service area
-  const nearest = findNearestArea(lat, lng);
-  if (nearest) {
+  // Immediately pick nearest existing seeded area (will be refined by reverse geocode)
+  const nearest = findNearestExistingArea(lat, lng);
+  if (nearest && nearest.distanceKm <= 45) {
     wizard.areaId = nearest.areaId;
     wizard.selectedAgencyId = null;
+  } else if (nearest) {
+    // Temporarily select nearest; reverse geocode will replace with dynamic area if outside Karnataka
+    wizard.areaId = nearest.areaId;
   }
 
   syncWizardMapToCoords(true);
   updateAreaChipsUI();
   updateCoordBadgeUI();
 
-  // Fill address if empty / auto-generated
   if (triggerReverseGeocode) {
     reverseGeocode(lat, lng, { force: source === 'GPS' });
   }
@@ -1363,17 +1451,36 @@ function reverseGeocode(lat, lng, opts = {}) {
       });
       if (!res.ok) throw new Error('geocode failed');
       const data = await res.json();
+
+      // Always update area based on detected city/state
+      if (data && data.address) {
+        const prevArea = wizard.areaId;
+        const newArea = ensureDynamicAreaFromGeo(data.address, lat, lng);
+        if (newArea !== prevArea) {
+          const areaObj = (state.areas || []).find(a => a.id === newArea);
+          if (areaObj) {
+            UI.toast(`Service area set to ${areaObj.name}`, 'success');
+          }
+        }
+        updateAreaChipsUI();
+        syncWizardMapToCoords(false);
+      }
+
       if (data && data.display_name) {
         const addrInput = document.getElementById('wz-address');
         const shouldFill = opts.force || !wizard.address || wizard.address.startsWith('Lat ');
         if (shouldFill) {
           wizard.address = data.display_name;
           if (addrInput) addrInput.value = wizard.address;
-          updateWizardButtonState();
         }
+      } else if (!wizard.address) {
+        const fallbackAddr = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
+        wizard.address = fallbackAddr;
+        const addrInput = document.getElementById('wz-address');
+        if (addrInput) addrInput.value = fallbackAddr;
       }
+      updateWizardButtonState();
     } catch (e) {
-      // Silent fallback: if still empty and no address, use coordinates string
       if (!wizard.address && opts.force) {
         const fallbackAddr = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
         wizard.address = fallbackAddr;
@@ -1387,12 +1494,32 @@ function reverseGeocode(lat, lng, opts = {}) {
 
 function wizardNext() {
   if (wizard.step === 1) {
-    if (!wizard.categoryId) return UI.toast('Select a service category', 'error');
-    if (!wizard.areaId) return UI.toast('Select or detect a service area', 'error');
-    if (wizard.lat == null || wizard.lng == null) {
-      return UI.toast('Set your exact location using GPS or map', 'error');
+    const missing = getStep1Missing();
+    if (missing.length) {
+      UI.toast(`Please complete: ${missing.join(', ')}`, 'error');
+      // Scroll/highlight the first missing field
+      if (!wizard.categoryId) {
+        const el = document.getElementById('wz-cat-grid');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.animate([
+            { boxShadow: '0 0 0 0 rgba(49,86,217,0.45)' },
+            { boxShadow: '0 0 0 6px rgba(49,86,217,0.15)' },
+            { boxShadow: '0 0 0 0 rgba(49,86,217,0)' }
+          ], { duration: 900 });
+        }
+      } else if (!wizard.areaId) {
+        const el = document.getElementById('wz-area-chips');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (wizard.lat == null) {
+        const el = document.getElementById('wz-gps-btn');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (!wizard.address.trim()) {
+        const el = document.getElementById('wz-address');
+        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+      }
+      return;
     }
-    if (!wizard.address.trim()) return UI.toast('Enter full address or landmark', 'error');
     wizard.step = 2;
   } else if (wizard.step === 2) {
     if (!wizard.scheduledStart) return UI.toast('Choose start date & time', 'error');
@@ -1432,7 +1559,8 @@ function confirmBooking() {
     Number(wizard.guardsRequired) || 2
   );
 
-  const center = AREA_CENTERS[wizard.areaId] || AREA_CENTERS.area_blr_c;
+  const areaObj = state.areas.find(a => a.id === wizard.areaId);
+  const center = getAreaCenter(areaObj) || AREA_CENTERS.area_blr_c;
   const lat = wizard.lat != null ? wizard.lat : center.lat;
   const lng = wizard.lng != null ? wizard.lng : center.lng;
 
@@ -1445,7 +1573,7 @@ function confirmBooking() {
       categoryId: wizard.categoryId,
       categoryName: selectedCat.name,
       areaId: wizard.areaId,
-      areaName: selectedArea.name,
+      areaName: selectedArea?.name || 'Detected Area',
       address: wizard.address,
       lat, lng,
       locationAccuracy: wizard.locationAccuracy || null,
