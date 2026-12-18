@@ -2,57 +2,1496 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BookMyGuard — Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#3156d9">
+  <title>BookMyGuard — Security Operations Platform Demo</title>
   <link rel="stylesheet" href="shared/base.css">
   <style>
-    .landing { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; }
-    .landing h1 { font-size: 36px; color: var(--primary); margin-bottom: 8px; }
-    .landing .subtitle { color: var(--muted); margin-bottom: 40px; text-align: center; max-width: 520px; font-size: 15px; }
-    .landing-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; width: 100%; max-width: 1000px; }
-    .role-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.2s; text-decoration: none; color: inherit; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; }
-    .role-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--primary); }
-    .role-icon { font-size: 44px; margin-bottom: 14px; }
-    .role-name { font-weight: 600; font-size: 16px; margin-bottom: 6px; }
-    .role-desc { font-size: 12px; color: var(--muted); }
-    .demo-info { margin-top: 48px; padding: 16px 20px; background: #fef3c7; border-radius: var(--radius); font-size: 13px; color: #92400e; max-width: 700px; text-align: center; line-height: 1.6; }
-    @media (max-width: 768px) { .landing-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 480px) { .landing-grid { grid-template-columns: 1fr; } }
+    /* ═══════════════════════════════════════════════════════════════
+       LANDING / COMMAND CENTER — Self-contained premium layer
+       ═══════════════════════════════════════════════════════════════ */
+
+    :root {
+      --land-bg: var(--bg, #f5f7fc);
+      --land-card: var(--card, #ffffff);
+      --land-border: var(--border, #e8edf5);
+      --land-text: var(--text, #172033);
+      --land-muted: var(--muted, #718096);
+      --land-primary: var(--primary, #3156d9);
+      --land-primary-dark: var(--primary-dark, #2342b4);
+      --land-success: var(--success, #10b981);
+      --land-warning: var(--warning, #f59e0b);
+      --land-danger: var(--danger, #ef4444);
+      --land-purple: var(--purple, #8b5cf6);
+      --land-radius: var(--radius, 12px);
+      --land-shadow: var(--shadow, 0 2px 8px rgba(23,32,51,.05));
+      --land-shadow-lg: var(--shadow-lg, 0 15px 40px rgba(30,64,175,.10));
+      --land-shadow-xl: var(--shadow-xl, 0 25px 65px rgba(30,64,175,.14));
+    }
+
+    [data-theme="dark"] {
+      --land-bg: #0b1220;
+      --land-card: #131c2e;
+      --land-border: #1f2b42;
+      --land-text: #e8eefc;
+      --land-muted: #8b9bb8;
+      --land-primary: #5b82f6;
+      --land-primary-dark: #93b4ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--land-bg);
+      color: var(--land-text);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    [data-theme="dark"] body {
+      background:
+        radial-gradient(700px 400px at 10% 0%, rgba(49, 86, 217, 0.16), transparent 60%),
+        radial-gradient(600px 400px at 95% 10%, rgba(139, 92, 246, 0.14), transparent 55%),
+        #0b1220;
+    }
+
+    body:not([data-theme="dark"]) {
+      background:
+        radial-gradient(900px 500px at 10% -10%, rgba(49, 86, 217, 0.11), transparent 60%),
+        radial-gradient(700px 400px at 95% 0%, rgba(139, 92, 246, 0.09), transparent 55%),
+        linear-gradient(135deg, #f5f7fc 0%, #edf2ff 50%, #f8faff 100%);
+      background-attachment: fixed;
+    }
+
+    @media (max-width: 768px) {
+      body:not([data-theme="dark"]) { background-attachment: scroll; }
+    }
+
+    /* ── Top Nav ─────────────────────────────────────────────────── */
+    .land-nav {
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+    }
+
+    [data-theme="dark"] .land-nav {
+      background: rgba(15, 23, 41, 0.88);
+      border-bottom-color: #1f2b42;
+    }
+
+    @media (max-width: 768px) {
+      .land-nav {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: var(--land-card);
+        padding: 10px 14px;
+      }
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 16px;
+      color: var(--land-text);
+      text-decoration: none;
+      letter-spacing: -0.02em;
+    }
+
+    .nav-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3156d9, #6845d9);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 5px 15px rgba(49, 86, 217, 0.3);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      color: #166534;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    [data-theme="dark"] .live-pill {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+      animation: livePulse 1.8s infinite;
+    }
+
+    @keyframes livePulse {
+      0%   { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      70%  { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .nav-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid var(--land-border);
+      background: var(--land-card);
+      color: var(--land-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .nav-btn:hover {
+      border-color: var(--land-primary);
+      transform: translateY(-1px);
+    }
+
+    .nav-btn-sm {
+      width: auto;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 700;
+      gap: 6px;
+    }
+
+    @media (max-width: 640px) {
+      .live-pill span.live-text-long { display: none; }
+      .nav-btn-sm span.btn-label { display: none; }
+    }
+
+    /* ── Wrapper ─────────────────────────────────────────────────── */
+    .land-wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 36px 20px 80px;
+    }
+
+    @media (max-width: 640px) {
+      .land-wrap { padding: 24px 14px 60px; }
+    }
+
+    /* ── Hero ────────────────────────────────────────────────────── */
+    .hero {
+      text-align: center;
+      padding: 20px 0 36px;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(49, 86, 217, 0.08);
+      border: 1px solid rgba(49, 86, 217, 0.2);
+      color: var(--land-primary-dark);
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    [data-theme="dark"] .hero-badge {
+      background: rgba(49, 86, 217, 0.18);
+      color: #93b4ff;
+    }
+
+    .hero h1 {
+      font-family: 'Manrope', 'Plus Jakarta Sans', system-ui, sans-serif;
+      font-size: clamp(32px, 5.2vw, 52px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 14px;
+      background: linear-gradient(135deg, #1e3a8a 0%, #3156d9 48%, #7c3aed 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    [data-theme="dark"] .hero h1 {
+      background: linear-gradient(135deg, #93b4ff 0%, #c4b5fd 60%, #6ee7b7 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      max-width: 620px;
+      margin: 0 auto 26px;
+      color: var(--land-muted);
+      font-size: 15.5px;
+      line-height: 1.65;
+    }
+
+    .hero-cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 32px;
+    }
+
+    .btn-hero {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 200ms ease;
+      border: 1px solid transparent;
+    }
+
+    .btn-hero-primary {
+      background: linear-gradient(135deg, #3156d9, #6845d9);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(49, 86, 217, 0.32);
+    }
+
+    .btn-hero-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(49, 86, 217, 0.42);
+      color: #fff;
+    }
+
+    .btn-hero-secondary {
+      background: var(--land-card);
+      color: var(--land-text);
+      border-color: var(--land-border);
+      box-shadow: var(--land-shadow);
+    }
+
+    .btn-hero-secondary:hover {
+      border-color: var(--land-primary);
+      transform: translateY(-2px);
+    }
+
+    /* ── Live Stats Strip ────────────────────────────────────────── */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 42px;
+    }
+
+    .stat-tile {
+      background: var(--land-card);
+      border: 1px solid var(--land-border);
+      border-radius: 14px;
+      padding: 15px 16px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--land-shadow);
+      transition: all 180ms ease;
+    }
+
+    .stat-tile:hover {
+      transform: translateY(-2px);
+      border-color: var(--land-primary);
+      box-shadow: var(--land-shadow-lg);
+    }
+
+    .stat-tile::after {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: var(--land-primary);
+    }
+
+    .stat-tile.t-success::after { background: var(--land-success); }
+    .stat-tile.t-warning::after { background: var(--land-warning); }
+    .stat-tile.t-purple::after  { background: var(--land-purple); }
+    .stat-tile.t-teal::after    { background: #0d9488; }
+
+    .stat-k {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--land-muted);
+      margin-bottom: 3px;
+    }
+
+    .stat-v {
+      font-family: 'Manrope', system-ui, sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--land-text);
+    }
+
+    .stat-sub {
+      font-size: 11px;
+      color: var(--land-muted);
+      margin-top: 2px;
+    }
+
+    @media (max-width: 1024px) {
+      .stats-strip { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (max-width: 600px) {
+      .stats-strip { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .stat-v { font-size: 20px; }
+    }
+
+    /* ── Section Titles ──────────────────────────────────────────── */
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .sec-title {
+      font-family: 'Manrope', system-ui, sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--land-text);
+    }
+
+    .sec-sub {
+      font-size: 13px;
+      color: var(--land-muted);
+      margin-top: 2px;
+    }
+
+    /* ── Role Cards ──────────────────────────────────────────────── */
+    .roles-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 44px;
+    }
+
+    .role-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--land-card);
+      border: 1.5px solid var(--land-border);
+      border-radius: 18px;
+      padding: 22px 18px 18px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--land-shadow);
+      transition: transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease, border-color 220ms ease;
+      overflow: hidden;
+    }
+
+    .role-card::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, #3156d9, #6845d9);
+      opacity: 0.85;
+    }
+
+    .role-card.r-customer::before { background: linear-gradient(90deg, #2563eb, #38bdf8); }
+    .role-card.r-agency::before   { background: linear-gradient(90deg, #7c3aed, #ec4899); }
+    .role-card.r-guard::before    { background: linear-gradient(90deg, #0d9488, #10b981); }
+    .role-card.r-admin::before    { background: linear-gradient(90deg, #d97706, #ef4444); }
+
+    .role-card:hover {
+      transform: translateY(-6px);
+      border-color: var(--land-primary);
+      box-shadow: var(--land-shadow-lg);
+    }
+
+    .role-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .role-icon-box {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+      background: rgba(49, 86, 217, 0.1);
+      color: var(--land-primary);
+    }
+
+    .r-customer .role-icon-box { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+    .r-agency   .role-icon-box { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+    .r-guard    .role-icon-box { background: rgba(13, 148, 136, 0.12); color: #0d9488; }
+    .r-admin    .role-icon-box { background: rgba(217, 119, 6, 0.12); color: #d97706; }
+
+    [data-theme="dark"] .r-customer .role-icon-box { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    [data-theme="dark"] .r-agency   .role-icon-box { background: rgba(236, 72, 153, 0.16); color: #f472b6; }
+    [data-theme="dark"] .r-guard    .role-icon-box { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    [data-theme="dark"] .r-admin    .role-icon-box { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+
+    .role-live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--bg, #f1f5f9);
+      color: var(--land-muted);
+      border: 1px solid var(--land-border);
+    }
+
+    .role-live-badge.has-count {
+      background: rgba(245, 158, 11, 0.15);
+      color: #92400e;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    [data-theme="dark"] .role-live-badge.has-count {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+    }
+
+    .role-name {
+      font-family: 'Manrope', system-ui, sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--land-text);
+      margin-bottom: 4px;
+    }
+
+    .role-desc {
+      font-size: 12.5px;
+      color: var(--land-muted);
+      margin-bottom: 14px;
+      line-height: 1.5;
+      flex: 1;
+    }
+
+    .role-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 16px;
+    }
+
+    .role-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg, #f1f5f9);
+      color: var(--land-muted);
+      border: 1px solid var(--land-border);
+    }
+
+    [data-theme="dark"] .role-tag {
+      background: #0f1a2e;
+      border-color: #24314d;
+    }
+
+    .role-cta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      border-top: 1px solid var(--land-border);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--land-primary);
+    }
+
+    .role-cta .arrow {
+      transition: transform 180ms ease;
+    }
+
+    .role-card:hover .role-cta .arrow {
+      transform: translateX(4px);
+    }
+
+    @media (max-width: 1024px) {
+      .roles-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 540px) {
+      .roles-grid { grid-template-columns: 1fr; gap: 12px; }
+    }
+
+    /* ── Workflow Pipeline ───────────────────────────────────────── */
+    .workflow-card {
+      background: var(--land-card);
+      border: 1px solid var(--land-border);
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 44px;
+      box-shadow: var(--land-shadow);
+    }
+
+    .wf-steps {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 6px;
+      position: relative;
+      margin: 18px 0 16px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    @media (max-width: 900px) {
+      .wf-steps { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    }
+
+    @media (max-width: 480px) {
+      .wf-steps { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .wf-step {
+      position: relative;
+      padding: 11px 8px;
+      border-radius: 11px;
+      border: 1px solid var(--land-border);
+      background: var(--bg, #f8fafc);
+      cursor: pointer;
+      text-align: center;
+      transition: all 160ms ease;
+    }
+
+    [data-theme="dark"] .wf-step {
+      background: #0f1a2e;
+      border-color: #24314d;
+    }
+
+    .wf-step:hover {
+      border-color: var(--land-primary);
+      transform: translateY(-2px);
+    }
+
+    .wf-step.active {
+      background: rgba(49, 86, 217, 0.1);
+      border-color: var(--land-primary);
+      box-shadow: 0 0 0 3px rgba(49, 86, 217, 0.12);
+    }
+
+    [data-theme="dark"] .wf-step.active {
+      background: #1e2a55;
+    }
+
+    .wf-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--land-border);
+      color: var(--land-muted);
+      font-size: 10px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .wf-step.active .wf-num {
+      background: var(--land-primary);
+      color: #fff;
+    }
+
+    .wf-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--land-text);
+      line-height: 1.25;
+    }
+
+    .wf-detail {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--bg, #f8fafc);
+      border: 1px solid var(--land-border);
+      flex-wrap: wrap;
+    }
+
+    [data-theme="dark"] .wf-detail {
+      background: #0f1a2e;
+      border-color: #24314d;
+    }
+
+    .wf-detail-text {
+      font-size: 13px;
+      color: var(--land-text);
+      line-height: 1.5;
+    }
+
+    .wf-detail-role {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--land-primary);
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    /* ── Capabilities Grid ───────────────────────────────────────── */
+    .cap-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 44px;
+    }
+
+    .cap-card {
+      background: var(--land-card);
+      border: 1px solid var(--land-border);
+      border-radius: 14px;
+      padding: 16px;
+      transition: all 180ms ease;
+    }
+
+    .cap-card:hover {
+      border-color: var(--land-primary);
+      transform: translateY(-2px);
+      box-shadow: var(--land-shadow);
+    }
+
+    .cap-icon {
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+
+    .cap-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--land-text);
+      margin-bottom: 4px;
+    }
+
+    .cap-desc {
+      font-size: 12px;
+      color: var(--land-muted);
+      line-height: 1.5;
+    }
+
+    @media (max-width: 1024px) { .cap-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .cap-grid { grid-template-columns: 1fr; } }
+
+    /* ── Demo Playbook ───────────────────────────────────────────── */
+    .playbook-card {
+      background: var(--land-card);
+      border: 1px solid var(--land-border);
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 36px;
+      box-shadow: var(--land-shadow);
+    }
+
+    .play-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .play-step {
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--bg, #f8fafc);
+      border: 1px solid var(--land-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    [data-theme="dark"] .play-step {
+      background: #0f1a2e;
+      border-color: #24314d;
+    }
+
+    .play-step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--land-primary);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .play-step-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--land-text);
+    }
+
+    .play-step-desc {
+      font-size: 12px;
+      color: var(--land-muted);
+      line-height: 1.5;
+      flex: 1;
+    }
+
+    .play-step-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--land-primary);
+      text-decoration: none;
+      margin-top: 4px;
+    }
+
+    .play-step-link:hover { text-decoration: underline; }
+
+    @media (max-width: 1024px) { .play-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .play-grid { grid-template-columns: 1fr; } }
+
+    /* ── Activity Ticker ─────────────────────────────────────────── */
+    .ticker-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: var(--land-card);
+      border: 1px solid var(--land-border);
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+      box-shadow: var(--land-shadow);
+    }
+
+    .ticker-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--land-text);
+      min-width: 0;
+    }
+
+    .ticker-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--land-success);
+      flex-shrink: 0;
+    }
+
+    .ticker-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ── Footer ──────────────────────────────────────────────────── */
+    .land-footer {
+      text-align: center;
+      padding-top: 24px;
+      border-top: 1px solid var(--land-border);
+      color: var(--land-muted);
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .land-footer strong { color: var(--land-text); }
+
+    /* ── Toast ───────────────────────────────────────────────────── */
+    .land-toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translate(-50%, 90px);
+      background: #172033;
+      color: #fff;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 200;
+      box-shadow: var(--land-shadow-xl);
+      transition: transform 280ms cubic-bezier(.2,.8,.2,1);
+      max-width: 90vw;
+    }
+
+    .land-toast.show { transform: translate(-50%, 0); }
+    .land-toast.success { background: #059669; }
+    .land-toast.error { background: #dc2626; }
   </style>
 </head>
 <body>
-  <div class="landing">
-    <h1>🛡️ BookMyGuard</h1>
-    <p class="subtitle">Security-services booking platform · Demo build. Pick a dashboard to explore.</p>
 
-    <div class="landing-grid">
-      <a class="role-card" href="customer/index.html">
-        <div class="role-icon">👤</div>
-        <div class="role-name">Customer</div>
-        <div class="role-desc">Book security services</div>
-      </a>
-      <a class="role-card" href="agency/index.html">
-        <div class="role-icon">🏢</div>
-        <div class="role-name">Agency</div>
-        <div class="role-desc">Manage guards &amp; requests</div>
-      </a>
-      <a class="role-card" href="guard/index.html">
-        <div class="role-icon">💼</div>
-        <div class="role-name">Guard</div>
-        <div class="role-desc">Mobile-first job app</div>
-      </a>
-      <a class="role-card" href="admin/index.html">
-        <div class="role-icon">⚙️</div>
-        <div class="role-name">Admin</div>
-        <div class="role-desc">Founder / operations</div>
-      </a>
+  <!-- ── Top Nav ────────────────────────────────────────────────── -->
+  <header class="land-nav">
+    <a class="nav-brand" href="index.html">
+      <span class="nav-logo">B</span>
+      <span>BookMyGuard</span>
+    </a>
+    <div class="nav-actions">
+      <span class="live-pill" title="Shared demo state across all 4 dashboards">
+        <span class="live-dot"></span>
+        <span>Live Demo</span>
+        <span class="live-text-long">· localStorage sync</span>
+      </span>
+      <button class="nav-btn" id="theme-toggle" title="Toggle dark mode" onclick="toggleTheme()">🌙</button>
+      <button class="nav-btn nav-btn-sm" title="Reset all demo data" onclick="resetDemoData()">
+        <span>↺</span>
+        <span class="btn-label">Reset Demo</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="land-wrap">
+
+    <!-- ── Hero ──────────────────────────────────────────────────── -->
+    <section class="hero">
+      <div class="hero-badge">🛡️ Security Operations Platform · Interactive Pilot</div>
+      <h1>BookMyGuard Command Center</h1>
+      <p class="hero-sub">
+        A 4-dashboard web platform connecting customers, security agencies, field guards, and operations.
+        No backend required — every dashboard shares live state through your browser so you can run the
+        entire booking journey side by side.
+      </p>
+      <div class="hero-cta-row">
+        <a class="btn-hero btn-hero-primary" href="customer/index.html">
+          👤 Start as Customer
+        </a>
+        <a class="btn-hero btn-hero-secondary" href="#roles">
+          Explore 4 Dashboards ↓
+        </a>
+      </div>
+    </section>
+
+    <!-- ── Live Stats Strip ──────────────────────────────────────── -->
+    <section class="stats-strip" aria-label="Live demo metrics">
+      <div class="stat-tile">
+        <div class="stat-k">Total Bookings</div>
+        <div class="stat-v" id="stat-bookings">—</div>
+        <div class="stat-sub" id="stat-bookings-sub">loading…</div>
+      </div>
+      <div class="stat-tile t-success">
+        <div class="stat-k">Active Jobs</div>
+        <div class="stat-v" id="stat-active">—</div>
+        <div class="stat-sub" id="stat-active-sub">in progress</div>
+      </div>
+      <div class="stat-tile t-purple">
+        <div class="stat-k">Agencies</div>
+        <div class="stat-v" id="stat-agencies">—</div>
+        <div class="stat-sub" id="stat-agencies-sub">approved</div>
+      </div>
+      <div class="stat-tile t-teal">
+        <div class="stat-k">Guards</div>
+        <div class="stat-v" id="stat-guards">—</div>
+        <div class="stat-sub" id="stat-guards-sub">verified</div>
+      </div>
+      <div class="stat-tile t-warning">
+        <div class="stat-k">Collected</div>
+        <div class="stat-v" id="stat-revenue">—</div>
+        <div class="stat-sub" id="stat-revenue-sub">paid bookings</div>
+      </div>
+    </section>
+
+    <!-- ── Activity Ticker ───────────────────────────────────────── -->
+    <div class="ticker-card">
+      <div class="ticker-left">
+        <span class="ticker-dot"></span>
+        <span id="ticker-text">Seeding demo data…</span>
+      </div>
+      <div class="ticker-actions">
+        <button class="nav-btn nav-btn-sm" onclick="openAllFour()" title="Open all 4 dashboards in tabs">
+          <span>🗂️</span><span>Open All 4 Tabs</span>
+        </button>
+      </div>
     </div>
 
-    <div class="demo-info">
-      💡 <strong>Demo mode:</strong> All dashboards share state through your browser's localStorage.
-      Open two tabs side-by-side (e.g. Customer + Agency) and watch a booking flow in real time.
-      No backend, no login credentials needed — just click a card.
-    </div>
-  </div>
+    <!-- ── Role Cards ────────────────────────────────────────────── -->
+    <section id="roles">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">Choose Your Dashboard</div>
+          <div class="sec-sub">Each dashboard is a standalone app in its own folder — pick one to start</div>
+        </div>
+      </div>
+
+      <div class="roles-grid">
+
+        <a class="role-card r-customer" href="customer/index.html">
+          <div class="role-top">
+            <div class="role-icon-box">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </div>
+            <span class="role-live-badge" id="badge-customer">0 active</span>
+          </div>
+          <div class="role-name">Customer</div>
+          <div class="role-desc">Book security, track guards on a live map, download receipts, rate jobs.</div>
+          <div class="role-tags">
+            <span class="role-tag">3-Step Wizard</span>
+            <span class="role-tag">Live Map</span>
+            <span class="role-tag">Receipts</span>
+          </div>
+          <div class="role-cta">
+            <span>Launch Customer</span>
+            <span class="arrow">→</span>
+          </div>
+        </a>
+
+        <a class="role-card r-agency" href="agency/index.html">
+          <div class="role-top">
+            <div class="role-icon-box">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>
+            </div>
+            <span class="role-live-badge" id="badge-agency">0 requests</span>
+          </div>
+          <div class="role-name">Agency</div>
+          <div class="role-desc">Accept requests, assign guards, manage roster, pricing, and replacements.</div>
+          <div class="role-tags">
+            <span class="role-tag">Requests Inbox</span>
+            <span class="role-tag">Guard Roster</span>
+            <span class="role-tag">Pricing</span>
+          </div>
+          <div class="role-cta">
+            <span>Launch Agency</span>
+            <span class="arrow">→</span>
+          </div>
+        </a>
+
+        <a class="role-card r-guard" href="guard/index.html">
+          <div class="role-top">
+            <div class="role-icon-box">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            </div>
+            <span class="role-live-badge" id="badge-guard">0 assigned</span>
+          </div>
+          <div class="role-name">Guard</div>
+          <div class="role-desc">Mobile-first field app: accept jobs, share GPS, check-in/out, report incidents.</div>
+          <div class="role-tags">
+            <span class="role-tag">Mobile Nav</span>
+            <span class="role-tag">GPS Share</span>
+            <span class="role-tag">SOS</span>
+          </div>
+          <div class="role-cta">
+            <span>Launch Guard</span>
+            <span class="arrow">→</span>
+          </div>
+        </a>
+
+        <a class="role-card r-admin" href="admin/index.html">
+          <div class="role-top">
+            <div class="role-icon-box">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+            <span class="role-live-badge" id="badge-admin">0 reviews</span>
+          </div>
+          <div class="role-name">Admin</div>
+          <div class="role-desc">Oversee agencies, guards, verification, payments, settlements, and audit.</div>
+          <div class="role-tags">
+            <span class="role-tag">Analytics</span>
+            <span class="role-tag">Verification</span>
+            <span class="role-tag">Audit Log</span>
+          </div>
+          <div class="role-cta">
+            <span>Launch Admin</span>
+            <span class="arrow">→</span>
+          </div>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ── Interactive Workflow ──────────────────────────────────── -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">Booking Lifecycle</div>
+          <div class="sec-sub">Click any stage to see what happens and which dashboard owns it</div>
+        </div>
+      </div>
+
+      <div class="workflow-card">
+        <div class="wf-steps" id="wf-steps"></div>
+        <div class="wf-detail" id="wf-detail"></div>
+      </div>
+    </section>
+
+    <!-- ── Capabilities ──────────────────────────────────────────── -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">Platform Capabilities</div>
+          <div class="sec-sub">The operating rules enforced across every dashboard</div>
+        </div>
+      </div>
+
+      <div class="cap-grid">
+        <div class="cap-card">
+          <div class="cap-icon">🔄</div>
+          <div class="cap-title">10-State Booking Engine</div>
+          <div class="cap-desc">Request → Matching → Accept → Assign → Travel → Arrive → Duty → Complete, with cancellation and replacement branches.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">📋</div>
+          <div class="cap-title">PSARA Hard-Block</div>
+          <div class="cap-desc">Expired, suspended, or unverified agency licences are excluded from matching before a request ever reaches them.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">🔒</div>
+          <div class="cap-title">Aadhaar Masking</div>
+          <div class="cap-desc">Only the last 4 digits are stored and displayed. Customers see verification labels, never private documents.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">📍</div>
+          <div class="cap-title">Honest Stale GPS</div>
+          <div class="cap-desc">Location badges clearly distinguish Live / Delayed / Stale / Unavailable — the UI never pretends tracking is live when it isn't.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">🔁</div>
+          <div class="cap-title">Replacement History</div>
+          <div class="cap-desc">Guard declines, no-shows, or admin swaps preserve the original assignment, reason, and timestamps.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">⚡</div>
+          <div class="cap-title">Cross-Tab Live Sync</div>
+          <div class="cap-desc">Every dashboard stays in sync through localStorage + change detection, so 4 tabs behave like one live backend.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">💰</div>
+          <div class="cap-title">Manual Settlement Ledger</div>
+          <div class="cap-desc">Gross, commission, payable, paid date, and reference are recorded per settlement without needing a payment gateway.</div>
+        </div>
+        <div class="cap-card">
+          <div class="cap-icon">📱</div>
+          <div class="cap-title">Mobile-First &amp; Dark Mode</div>
+          <div class="cap-desc">Responsive layout, bottom nav for guards, touch-friendly buttons, and a theme toggle synced across all four apps.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Demo Playbook ─────────────────────────────────────────── -->
+    <section>
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">How to Run the Demo</div>
+          <div class="sec-sub">Follow these 4 steps with the dashboards open in separate tabs</div>
+        </div>
+      </div>
+
+      <div class="playbook-card">
+        <div class="play-grid">
+          <div class="play-step">
+            <span class="play-step-num">1</span>
+            <div class="play-step-title">Customer creates booking</div>
+            <div class="play-step-desc">Open Customer → login → choose a service &amp; area → complete the 3-step wizard.</div>
+            <a class="play-step-link" href="customer/index.html">Open Customer ↗</a>
+          </div>
+          <div class="play-step">
+            <span class="play-step-num">2</span>
+            <div class="play-step-title">Agency accepts &amp; assigns</div>
+            <div class="play-step-desc">Open Agency → login as SecureX → Requests → Accept &amp; Assign a verified guard.</div>
+            <a class="play-step-link" href="agency/index.html">Open Agency ↗</a>
+          </div>
+          <div class="play-step">
+            <span class="play-step-num">3</span>
+            <div class="play-step-title">Guard travels &amp; completes</div>
+            <div class="play-step-desc">Open Guard → accept job → Start Travel → watch GPS move → Mark Arrived → Check In → Complete.</div>
+            <a class="play-step-link" href="guard/index.html">Open Guard ↗</a>
+          </div>
+          <div class="play-step">
+            <span class="play-step-num">4</span>
+            <div class="play-step-title">Admin records payment</div>
+            <div class="play-step-desc">Open Admin → Bookings → View completed job → Record Payment → verify audit log &amp; settlements.</div>
+            <a class="play-step-link" href="admin/index.html">Open Admin ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Footer ────────────────────────────────────────────────── -->
+    <footer class="land-footer">
+      <strong>BookMyGuard</strong> — Frontend Pilot Demo · No backend, no payment gateway, no SMS.<br>
+      State is stored in <code>localStorage</code>. Use <strong>Reset Demo</strong> in the top bar to restore seed data at any time.
+    </footer>
+
+  </main>
+
+  <div class="land-toast" id="land-toast"></div>
+
+  <!-- Shared scripts (optional but give us live stats + reset) -->
+  <script src="shared/store.js"></script>
+  <script src="shared/mock-data.js"></script>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════════════
+       LANDING PAGE LOGIC
+       ═══════════════════════════════════════════════════════════════ */
+
+    const WORKFLOW_STEPS = [
+      {
+        id: 'REQUEST_RECEIVED',
+        label: 'Request\nReceived',
+        role: 'Customer',
+        dash: 'customer/index.html',
+        desc: 'Customer submits a service category, location, schedule, and guard count. Booking is created but not yet confirmed.',
+      },
+      {
+        id: 'AWAITING_AGENCY',
+        label: 'Matching\nAgency',
+        role: 'System + Agency',
+        dash: 'agency/index.html',
+        desc: 'Eligible agencies are found (APPROVED status, valid PSARA licence, area + category coverage) and receive the offer.',
+      },
+      {
+        id: 'GUARD_ASSIGNED',
+        label: 'Agency\nAccept',
+        role: 'Agency',
+        dash: 'agency/index.html',
+        desc: 'Agency accepts the request and assigns an eligible, verified guard. Double-booking is prevented.',
+      },
+      {
+        id: 'CONFIRMED',
+        label: 'Guard\nAccepted',
+        role: 'Guard',
+        dash: 'guard/index.html',
+        desc: 'Guard acknowledges the job. Booking becomes CONFIRMED — only at this point does the customer see it as confirmed.',
+      },
+      {
+        id: 'EN_ROUTE',
+        label: 'Guard\nEn Route',
+        role: 'Guard',
+        dash: 'guard/index.html',
+        desc: 'Guard starts travel. Foreground GPS pings begin and the customer sees the live map with a Live/Delayed/Stale badge.',
+      },
+      {
+        id: 'ARRIVED',
+        label: 'Arrival\nCheck-In',
+        role: 'Guard',
+        dash: 'guard/index.html',
+        desc: 'Guard marks arrived and checks in with GPS + timestamp. Site distance is shown for honesty.',
+      },
+      {
+        id: 'ON_DUTY',
+        label: 'On\nDuty',
+        role: 'Guard',
+        dash: 'guard/index.html',
+        desc: 'Guard is officially on duty. Location pings continue at a slower interval and customer sees On Duty status.',
+      },
+      {
+        id: 'COMPLETED',
+        label: 'Complete &\nSettle',
+        role: 'Admin',
+        dash: 'admin/index.html',
+        desc: 'Guard checks out. Admin records the manual payment and settlement. Audit log captures every step.',
+      },
+    ];
+
+    let activeStepIndex = 0;
+    let toastTimer = null;
+    let pollTimer = null;
+
+    /* ── Theme (synced with all dashboards) ────────────────────── */
+    function getSavedTheme() {
+      return localStorage.getItem('bmg_admin_theme') || 'light';
+    }
+
+    function applyTheme() {
+      const theme = getSavedTheme();
+      document.documentElement.setAttribute('data-theme', theme);
+      const btn = document.getElementById('theme-toggle');
+      if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
+
+    function toggleTheme() {
+      const next = getSavedTheme() === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('bmg_admin_theme', next);
+      applyTheme();
+    }
+
+    /* ── Toast ─────────────────────────────────────────────────── */
+    function toast(msg, type = '') {
+      const el = document.getElementById('land-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = 'land-toast show ' + type;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    /* ── Data / Store helpers ──────────────────────────────────── */
+    function readStore() {
+      try {
+        if (window.Store && typeof Store.read === 'function') {
+          return Store.read();
+        }
+        return JSON.parse(localStorage.getItem('bmg_store') || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function ensureSeed() {
+      let data = readStore();
+      if (!data || !data.seeded) {
+        try {
+          if (window.MockData && typeof MockData.seed === 'function') {
+            MockData.seed();
+            data = readStore();
+          }
+        } catch (e) {
+          console.warn('seed failed', e);
+        }
+      }
+      return data || {};
+    }
+
+    function fmtINR(n) {
+      return '₹' + Number(n || 0).toLocaleString('en-IN');
+    }
+
+    function timeAgo(iso) {
+      if (!iso) return '';
+      const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+      if (diff < 60) return Math.floor(diff) + 's ago';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+      return Math.floor(diff / 86400) + 'd ago';
+    }
+
+    /* ── Update live stats + role badges ───────────────────────── */
+    function updateLiveUI() {
+      const state = readStore();
+      const bookings = Object.values(state.bookings || {});
+      const agencies = Object.values(state.agencies || {});
+      const guards = Object.values(state.guards || {});
+
+      const activeStatuses = ['GUARD_ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'ON_DUTY'];
+      const active = bookings.filter(b => activeStatuses.includes(b.status));
+      const approvedAgencies = agencies.filter(a => a.status === 'APPROVED');
+      const verifiedGuards = guards.filter(g => g.verificationStatus === 'VERIFIED');
+      const revenue = bookings
+        .filter(b => b.paymentStatus === 'PAID')
+        .reduce((s, b) => s + (b.price?.total || 0), 0);
+
+      const pendingAgencies = agencies.filter(a => a.status === 'UNDER_REVIEW').length;
+      const pendingGuards = guards.filter(g => g.verificationStatus === 'PENDING').length;
+      const pendingRequests = bookings.filter(b => b.status === 'AWAITING_AGENCY').length;
+      const activeCustomer = bookings.filter(b => b.customerId === 'C001' && !['COMPLETED', 'CANCELLED'].includes(b.status)).length;
+      const guardAssigned = bookings.filter(b => b.assignedGuardId === 'G001' && ['GUARD_ASSIGNED', 'CONFIRMED', 'EN_ROUTE', 'ARRIVED', 'ON_DUTY'].includes(b.status)).length;
+
+      // Stats
+      setText('stat-bookings', bookings.length);
+      setText('stat-bookings-sub', `${bookings.filter(b => b.status === 'COMPLETED').length} completed`);
+
+      setText('stat-active', active.length);
+      setText('stat-active-sub', active.length ? 'in progress' : 'none right now');
+
+      setText('stat-agencies', approvedAgencies.length);
+      setText('stat-agencies-sub', pendingAgencies ? `${pendingAgencies} pending review` : 'all reviewed');
+
+      setText('stat-guards', verifiedGuards.length);
+      setText('stat-guards-sub', pendingGuards ? `${pendingGuards} pending verify` : 'all verified');
+
+      setText('stat-revenue', fmtINR(revenue));
+      setText('stat-revenue-sub', `${bookings.filter(b => b.paymentStatus === 'PAID').length} paid`);
+
+      // Role badges
+      const bCust = document.getElementById('badge-customer');
+      if (bCust) {
+        bCust.textContent = `${activeCustomer} active`;
+        bCust.classList.toggle('has-count', activeCustomer > 0);
+      }
+
+      const bAgency = document.getElementById('badge-agency');
+      if (bAgency) {
+        bAgency.textContent = `${pendingRequests} request${pendingRequests === 1 ? '' : 's'}`;
+        bAgency.classList.toggle('has-count', pendingRequests > 0);
+      }
+
+      const bGuard = document.getElementById('badge-guard');
+      if (bGuard) {
+        bGuard.textContent = `${guardAssigned} assigned`;
+        bGuard.classList.toggle('has-count', guardAssigned > 0);
+      }
+
+      const bAdmin = document.getElementById('badge-admin');
+      if (bAdmin) {
+        const totalReviews = pendingAgencies + pendingGuards;
+        bAdmin.textContent = `${totalReviews} review${totalReviews === 1 ? '' : 's'}`;
+        bAdmin.classList.toggle('has-count', totalReviews > 0);
+      }
+
+      // Ticker
+      const latest = bookings
+        .slice()
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+      const ticker = document.getElementById('ticker-text');
+      if (ticker) {
+        if (latest) {
+          ticker.innerHTML =
+            `Latest booking: <strong>${escapeHtml(latest.ref)}</strong> — ` +
+            `${escapeHtml(latest.categoryName)} · ${escapeHtml(latest.status.replace(/_/g, ' '))} · ${timeAgo(latest.createdAt)}`;
+        } else {
+          ticker.textContent = 'No bookings yet — start as Customer to create the first one.';
+        }
+      }
+    }
+
+    function setText(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[c]));
+    }
+
+    /* ── Workflow stepper ──────────────────────────────────────── */
+    function renderWorkflow() {
+      const stepsEl = document.getElementById('wf-steps');
+      const detailEl = document.getElementById('wf-detail');
+      if (!stepsEl || !detailEl) return;
+
+      stepsEl.innerHTML = WORKFLOW_STEPS.map((s, i) => `
+        <button class="wf-step ${i === activeStepIndex ? 'active' : ''}" onclick="selectWorkflowStep(${i})">
+          <div class="wf-num">${i + 1}</div>
+          <div class="wf-label">${escapeHtml(s.label).replace(/\n/g, '<br>')}</div>
+        </button>
+      `).join('');
+
+      const step = WORKFLOW_STEPS[activeStepIndex];
+      detailEl.innerHTML = `
+        <div class="wf-detail-text">
+          <span class="wf-detail-role">${escapeHtml(step.role)} · ${escapeHtml(step.id.replace(/_/g, ' '))}</span>
+          ${escapeHtml(step.desc)}
+        </div>
+        <a class="btn-hero btn-hero-primary" style="padding:9px 16px;font-size:13px;" href="${step.dash}">
+          Open ${escapeHtml(step.role.split(' ')[0])} Dashboard →
+        </a>
+      `;
+    }
+
+    function selectWorkflowStep(index) {
+      activeStepIndex = index;
+      renderWorkflow();
+    }
+
+    /* ── Actions ───────────────────────────────────────────────── */
+    function resetDemoData() {
+      if (!confirm('Reset all demo data? This clears bookings, agencies, guards, and audit history.')) return;
+      try {
+        if (window.Store && typeof Store.reset === 'function') {
+          Store.reset();
+        } else {
+          localStorage.removeItem('bmg_store');
+        }
+      } catch (e) {
+        localStorage.removeItem('bmg_store');
+      }
+      try {
+        if (window.MockData && typeof MockData.seed === 'function') {
+          MockData.seed();
+        }
+      } catch (e) {}
+      updateLiveUI();
+      toast('Demo data reset to seed state', 'success');
+    }
+
+    function openAllFour() {
+      const urls = [
+        'customer/index.html',
+        'agency/index.html',
+        'guard/index.html',
+        'admin/index.html',
+      ];
+      urls.forEach(u => window.open(u, '_blank'));
+      toast('Opening all 4 dashboards in new tabs');
+    }
+
+    /* ── Init ──────────────────────────────────────────────────── */
+    function init() {
+      applyTheme();
+      ensureSeed();
+      renderWorkflow();
+      updateLiveUI();
+
+      // Cross-tab updates
+      window.addEventListener('storage', e => {
+        if (e.key === 'bmg_store') updateLiveUI();
+        if (e.key === 'bmg_admin_theme') applyTheme();
+      });
+
+      // Light polling so updates from other tabs reflect even without storage events
+      pollTimer = setInterval(() => {
+        if (!document.hidden) updateLiveUI();
+      }, 2000);
+    }
+
+    init();
+  </script>
 </body>
 </html>
