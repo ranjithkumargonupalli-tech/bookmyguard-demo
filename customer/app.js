@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   BOOKMYGUARD — CUSTOMER DASHBOARD (Enhanced: wizard buttons + mobile perf)
+   BOOKMYGUARD — CUSTOMER DASHBOARD (Enhanced: exact GPS + map picker)
    ═══════════════════════════════════════════════════════════════════════ */
 
 let state = null;
@@ -11,11 +11,17 @@ let searchTerm = '';
 let searchResults = null;
 let bookingFilter = 'all';
 
+/* Wizard state */
 let wizard = {
   step: 1,
   categoryId: null,
   areaId: null,
   address: '',
+  lat: null,
+  lng: null,
+  locationAccuracy: null,
+  locationSource: null, // GPS | MAP_PIN | AREA_CENTER
+  locationPickedAt: null,
   scheduledStart: '',
   durationHrs: 8,
   guardsRequired: 2,
@@ -28,6 +34,12 @@ let trackingMapKey = null;
 let lastSig = null;
 let forceRenderNext = false;
 
+/* Wizard map */
+let wizardMap = null;
+let wizardMarker = null;
+let geocodeTimer = null;
+let geocodeAbort = null;
+
 const CATEGORY_DESCS = {
   cat_event: 'Concerts, conferences, weddings',
   cat_personal: 'Close protection, VIP escorts',
@@ -35,6 +47,13 @@ const CATEGORY_DESCS = {
   cat_corporate: 'Office, campus, factory',
   cat_residential: 'Gated community, villa',
   cat_commercial: 'Retail, warehouse, showroom',
+};
+
+const AREA_CENTERS = {
+  area_blr_c: { lat: 12.9756, lng: 77.6045 },
+  area_blr_n: { lat: 13.0358, lng: 77.5970 },
+  area_blr_s: { lat: 12.9250, lng: 77.5938 },
+  area_mys:   { lat: 12.2958, lng: 76.6394 },
 };
 
 /* ── Boot ────────────────────────────────────────────────────────────── */
@@ -62,7 +81,6 @@ function boot() {
 
     if (document.hidden) return;
 
-    // On tracking page: surgical update of badge/timeline/map, no full DOM rebuild
     if (currentRoute === 'tracking' && trackingBookingId) {
       updateTrackingLive(trackingBookingId);
       const sig = computeSignature();
@@ -103,7 +121,7 @@ function boot() {
       trackingMapKey = null;
     }
 
-    lastSig = null; // force fresh signature for new route
+    lastSig = null;
     render(true);
     if (window.innerWidth <= 768) closeSidebar();
   });
@@ -148,7 +166,7 @@ function boot() {
   render(true);
 }
 
-/* ── Signature for smart polling (avoids idle/mobile re-renders) ────── */
+/* ── Signature ───────────────────────────────────────────────────────── */
 function computeSignature() {
   const myId = getMyId();
   const parts = (location.hash.slice(1) || '/dashboard').split('/').filter(Boolean);
@@ -188,7 +206,9 @@ function computeSignature() {
     .map(r => [r.id, r.status].join('|'))
     .join(',');
 
-  const wizardSig = routeName === 'new' ? JSON.stringify(wizard) : '';
+  const wizardSig = routeName === 'new'
+    ? [wizard.step, wizard.categoryId, wizard.areaId, wizard.selectedAgencyId].join('|')
+    : '';
   const uiSig = [notifOpen, userMenuOpen, sidebarOpen].join(',');
 
   return [routeName, paramId, myBookings, agenciesSig, guardsSig, settingsSig, favs, supports, wizardSig, uiSig].join('::');
@@ -231,7 +251,7 @@ function doLogin() {
 
 function doLogout() { Auth.logout(); }
 
-/* ── Data helpers ────────────────────────────────────────────────────── */
+/* ── Helpers ─────────────────────────────────────────────────────────── */
 function getMyId() { return Auth.get().userId; }
 
 function getMyBookings() {
@@ -322,7 +342,7 @@ function getNotifications() {
   return notifs;
 }
 
-/* ── Search (surgical DOM update — no full render per keystroke) ────── */
+/* ── Search ──────────────────────────────────────────────────────────── */
 function handleSearch(value) {
   searchTerm = value;
   if (!value.trim()) {
@@ -430,6 +450,33 @@ function exportCSV(rows, filename) {
   a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);
   UI.toast(`Exported ${rows.length} rows`, 'success');
+}
+
+/* ── Distance + nearest area ─────────────────────────────────────────── */
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function findNearestArea(lat, lng) {
+  const areas = state.areas || [];
+  let best = null;
+  let bestDist = Infinity;
+  for (const area of areas) {
+    const center = AREA_CENTERS[area.id];
+    if (!center) continue;
+    const d = haversineKm(lat, lng, center.lat, center.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { areaId: area.id, distanceKm: d };
+    }
+  }
+  return best;
 }
 
 /* ── Sidebar ─────────────────────────────────────────────────────────── */
@@ -579,6 +626,10 @@ function render(force = false) {
   const root = document.getElementById('app');
   if (!root) return;
 
+  // Clear map references before DOM replacement
+  wizardMap = null;
+  wizardMarker = null;
+
   const parts = (location.hash.slice(1) || '/dashboard').split('/').filter(Boolean);
   const routeName = parts[0] || 'dashboard';
   const paramId = parts[1] || null;
@@ -620,7 +671,10 @@ function postRender(route, paramId) {
     setTimeout(() => initTrackingMap(paramId), 60);
   }
   if (route === 'new') {
-    setTimeout(updateWizardButtonState, 0);
+    setTimeout(() => {
+      initWizardMap();
+      updateWizardButtonState();
+    }, 50);
   }
 }
 
@@ -840,18 +894,28 @@ function renderActivityFeed() {
 }
 
 /* ── New Booking Wizard ──────────────────────────────────────────────── */
-function startNewBooking(prefillCatId) {
+function resetWizard() {
   wizard = {
     step: 1,
-    categoryId: prefillCatId || null,
+    categoryId: null,
     areaId: null,
     address: '',
+    lat: null,
+    lng: null,
+    locationAccuracy: null,
+    locationSource: null,
+    locationPickedAt: null,
     scheduledStart: '',
     durationHrs: 8,
     guardsRequired: 2,
     requirements: '',
     selectedAgencyId: null,
   };
+}
+
+function startNewBooking(prefillCatId) {
+  resetWizard();
+  wizard.categoryId = prefillCatId || null;
   if (location.hash === '#/new') {
     render(true);
   } else {
@@ -892,14 +956,25 @@ function renderNewBookingWizard() {
   `;
 }
 
+function coordBadgeHtml() {
+  if (wizard.lat == null || wizard.lng == null) {
+    return `<span class="wz-coord-badge" id="wz-coord-badge">📍 Location not set — use GPS or click map</span>`;
+  }
+  const cls = wizard.locationSource === 'GPS' ? 'gps' : wizard.locationSource === 'MAP_PIN' ? 'pin' : '';
+  const acc = wizard.locationAccuracy ? ` · ±${wizard.locationAccuracy} m` : '';
+  const src = wizard.locationSource ? ` · ${wizard.locationSource.replace('_', ' ')}` : '';
+  return `<span class="wz-coord-badge ${cls}" id="wz-coord-badge">📍 ${wizard.lat.toFixed(5)}, ${wizard.lng.toFixed(5)}${acc}${src}</span>`;
+}
+
 function renderWizardStep1() {
-  const btnDisabled = !(wizard.categoryId && wizard.areaId && wizard.address.trim());
+  const btnDisabled = !canProceedStep1();
   return `
     <div class="wizard-panel">
       <div class="form-label">Service Category</div>
-      <div class="cat-grid" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px;">
+      <div class="cat-grid" id="wz-cat-grid" style="grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px;">
         ${(state.categories || []).map(c => `
           <div class="cat-card ${wizard.categoryId === c.id ? 'selected' : ''}"
+               data-cat-id="${c.id}"
                style="${wizard.categoryId === c.id ? 'border-color: var(--primary); background: var(--primary-light);' : ''}"
                onclick="setWizardField('categoryId', '${c.id}')">
             <div class="cat-icon" style="font-size: 24px;">${c.icon}</div>
@@ -907,17 +982,31 @@ function renderWizardStep1() {
           </div>`).join('')}
       </div>
 
-      <div class="form-label">Select Area</div>
-      <div class="area-chips">
+      <div class="form-label">Exact Location — Current Place</div>
+      <div class="wz-loc-bar">
+        <button type="button" id="wz-gps-btn" class="btn btn-primary btn-sm" onclick="useMyCurrentLocation()">
+          📍 Use My Current Location
+        </button>
+        ${coordBadgeHtml()}
+      </div>
+
+      <div class="wz-map-wrap">
+        <div id="wz-map"></div>
+        <div class="wz-map-hint">Click on map or drag the pin to set exact coordinates</div>
+      </div>
+
+      <div class="form-label">Service Area (auto-detected from location)</div>
+      <div class="area-chips" id="wz-area-chips">
         ${(state.areas || []).map(a => `
           <button type="button" class="area-chip ${wizard.areaId === a.id ? 'selected' : ''}"
-                  onclick="setWizardField('areaId', '${a.id}')">
+                  data-area-id="${a.id}"
+                  onclick="selectWizardArea('${a.id}')">
             ${escapeHtml(a.name)}
           </button>`).join('')}
       </div>
 
       <div class="form-group">
-        <label class="form-label">Full Address</label>
+        <label class="form-label">Full Address / Landmark</label>
         <input class="form-input" id="wz-address" placeholder="House / street / landmark"
                value="${escapeAttr(wizard.address)}"
                oninput="wizard.address = this.value; updateWizardButtonState()">
@@ -976,11 +1065,20 @@ function renderWizardStep2() {
     </div>`;
 }
 
+function canProceedStep1() {
+  return Boolean(
+    wizard.categoryId &&
+    wizard.areaId &&
+    wizard.address.trim() &&
+    wizard.lat != null &&
+    wizard.lng != null
+  );
+}
+
 function updateWizardButtonState() {
   const btn1 = document.getElementById('wz-next-1');
-  if (btn1) {
-    btn1.disabled = !(wizard.categoryId && wizard.areaId && wizard.address.trim());
-  }
+  if (btn1) btn1.disabled = !canProceedStep1();
+
   const btn2 = document.getElementById('wz-next-2');
   if (btn2) {
     btn2.disabled = !(wizard.scheduledStart && Number(wizard.durationHrs) >= 1 && Number(wizard.guardsRequired) >= 1);
@@ -1045,6 +1143,7 @@ function renderWizardStep3() {
         <div><strong>Service:</strong> ${escapeHtml(selectedCat?.name || '—')}</div>
         <div><strong>Area:</strong> ${escapeHtml(selectedArea?.name || '—')}</div>
         <div><strong>Address:</strong> ${escapeHtml(wizard.address || '—')}</div>
+        <div><strong>Exact coordinates:</strong> ${wizard.lat != null ? `${wizard.lat.toFixed(5)}, ${wizard.lng.toFixed(5)} (${escapeHtml((wizard.locationSource || 'PICKED').replace('_', ' '))})` : '—'}</div>
         <div><strong>When:</strong> ${wizard.scheduledStart ? UI.fmtDateTime(wizard.scheduledStart) : '—'}</div>
         <div><strong>Duration:</strong> ${wizard.durationHrs || 8}h × ${wizard.guardsRequired || 2} guard(s)</div>
       </div>
@@ -1071,31 +1170,237 @@ function renderWizardStep3() {
     </div>`;
 }
 
+/* ── Wizard Step 1 surgical UI updates + map ─────────────────────────── */
+function updateCategorySelectionUI() {
+  document.querySelectorAll('#wz-cat-grid .cat-card').forEach(el => {
+    const isSel = el.dataset.catId === wizard.categoryId;
+    el.classList.toggle('selected', isSel);
+    if (isSel) {
+      el.style.borderColor = 'var(--primary)';
+      el.style.background = 'var(--primary-light)';
+    } else {
+      el.style.borderColor = '';
+      el.style.background = '';
+    }
+  });
+}
+
+function updateAreaChipsUI() {
+  document.querySelectorAll('#wz-area-chips .area-chip').forEach(el => {
+    el.classList.toggle('selected', el.dataset.areaId === wizard.areaId);
+  });
+}
+
+function updateCoordBadgeUI() {
+  const old = document.getElementById('wz-coord-badge');
+  if (!old) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = coordBadgeHtml();
+  if (tmp.firstElementChild) old.replaceWith(tmp.firstElementChild);
+}
+
+function selectWizardArea(areaId) {
+  wizard.areaId = areaId;
+  wizard.selectedAgencyId = null;
+
+  // If no exact GPS/pin yet, set area center as default coordinates
+  if (wizard.lat == null || wizard.lng == null || wizard.locationSource === 'AREA_CENTER') {
+    const center = AREA_CENTERS[areaId];
+    if (center) {
+      wizard.lat = center.lat;
+      wizard.lng = center.lng;
+      wizard.locationAccuracy = null;
+      wizard.locationSource = 'AREA_CENTER';
+      wizard.locationPickedAt = new Date().toISOString();
+      syncWizardMapToCoords(true);
+    }
+  }
+
+  updateAreaChipsUI();
+  updateCoordBadgeUI();
+  updateWizardButtonState();
+}
+
 function setWizardField(field, value) {
   wizard[field] = value;
-  if (field === 'categoryId' || field === 'areaId') wizard.selectedAgencyId = null;
-  render(true);
+  if (field === 'categoryId') {
+    wizard.selectedAgencyId = null;
+    updateCategorySelectionUI();
+    updateWizardButtonState();
+  } else if (field === 'areaId') {
+    selectWizardArea(value);
+  } else if (field === 'selectedAgencyId') {
+    render(true);
+  }
+}
+
+function initWizardMap() {
+  const el = document.getElementById('wz-map');
+  if (!el || typeof L === 'undefined') return;
+
+  // If already initialized on this DOM element, just sync
+  if (wizardMap && el._leaflet_id && document.body.contains(el)) {
+    syncWizardMapToCoords(false);
+    return;
+  }
+
+  let lat = wizard.lat;
+  let lng = wizard.lng;
+  if (lat == null || lng == null) {
+    const fallback = AREA_CENTERS[wizard.areaId] || AREA_CENTERS.area_blr_c;
+    lat = fallback.lat;
+    lng = fallback.lng;
+  }
+
+  wizardMap = L.map('wz-map', { zoomControl: true }).setView([lat, lng], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19,
+  }).addTo(wizardMap);
+
+  wizardMarker = L.marker([lat, lng], { draggable: true }).addTo(wizardMap);
+
+  wizardMap.on('click', e => {
+    setWizardCoords(e.latlng.lat, e.latlng.lng, 'MAP_PIN', true);
+  });
+
+  wizardMarker.on('dragend', e => {
+    const p = e.target.getLatLng();
+    setWizardCoords(p.lat, p.lng, 'MAP_PIN', true);
+  });
+}
+
+function syncWizardMapToCoords(pan = false) {
+  if (!wizardMap || !wizardMarker || wizard.lat == null || wizard.lng == null) return;
+  const latlng = [wizard.lat, wizard.lng];
+  wizardMarker.setLatLng(latlng);
+  if (pan) wizardMap.panTo(latlng);
+}
+
+function setWizardCoords(lat, lng, source, triggerReverseGeocode = true) {
+  lat = Number(lat);
+  lng = Number(lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+  wizard.lat = lat;
+  wizard.lng = lng;
+  wizard.locationSource = source;
+  wizard.locationPickedAt = new Date().toISOString();
+
+  if (source !== 'GPS') {
+    wizard.locationAccuracy = null;
+  }
+
+  // Auto-match nearest service area
+  const nearest = findNearestArea(lat, lng);
+  if (nearest) {
+    wizard.areaId = nearest.areaId;
+    wizard.selectedAgencyId = null;
+  }
+
+  syncWizardMapToCoords(true);
+  updateAreaChipsUI();
+  updateCoordBadgeUI();
+
+  // Fill address if empty / auto-generated
+  if (triggerReverseGeocode) {
+    reverseGeocode(lat, lng, { force: source === 'GPS' });
+  }
+
+  updateWizardButtonState();
+}
+
+function useMyCurrentLocation() {
+  const btn = document.getElementById('wz-gps-btn');
+  if (!navigator.geolocation) {
+    UI.toast('Geolocation is not supported by this browser', 'error');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Detecting your location…';
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Use My Current Location';
+      }
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      wizard.locationAccuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
+      setWizardCoords(lat, lng, 'GPS', true);
+      UI.toast('Exact location captured', 'success');
+    },
+    (err) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Use My Current Location';
+      }
+      let msg = 'Could not get current location.';
+      if (err.code === 1) msg = 'Location permission denied. Allow location or pick on map.';
+      else if (err.code === 2) msg = 'Location unavailable. Pick on map instead.';
+      else if (err.code === 3) msg = 'Location request timed out. Pick on map instead.';
+      UI.toast(msg, 'error');
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+  );
+}
+
+function reverseGeocode(lat, lng, opts = {}) {
+  clearTimeout(geocodeTimer);
+  geocodeTimer = setTimeout(async () => {
+    try {
+      if (geocodeAbort) geocodeAbort.abort();
+      geocodeAbort = new AbortController();
+
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
+      const res = await fetch(url, {
+        signal: geocodeAbort.signal,
+        headers: { 'Accept': 'application/json' },
+      });
+      if (!res.ok) throw new Error('geocode failed');
+      const data = await res.json();
+      if (data && data.display_name) {
+        const addrInput = document.getElementById('wz-address');
+        const shouldFill = opts.force || !wizard.address || wizard.address.startsWith('Lat ');
+        if (shouldFill) {
+          wizard.address = data.display_name;
+          if (addrInput) addrInput.value = wizard.address;
+          updateWizardButtonState();
+        }
+      }
+    } catch (e) {
+      // Silent fallback: if still empty and no address, use coordinates string
+      if (!wizard.address && opts.force) {
+        const fallbackAddr = `Lat ${lat.toFixed(5)}, Lng ${lng.toFixed(5)}`;
+        wizard.address = fallbackAddr;
+        const addrInput = document.getElementById('wz-address');
+        if (addrInput) addrInput.value = fallbackAddr;
+        updateWizardButtonState();
+      }
+    }
+  }, opts.debounce || 350);
 }
 
 function wizardNext() {
   if (wizard.step === 1) {
-    if (!wizard.categoryId || !wizard.areaId || !wizard.address.trim()) {
-      UI.toast('Select category, area and enter address', 'error');
-      return;
+    if (!wizard.categoryId) return UI.toast('Select a service category', 'error');
+    if (!wizard.areaId) return UI.toast('Select or detect a service area', 'error');
+    if (wizard.lat == null || wizard.lng == null) {
+      return UI.toast('Set your exact location using GPS or map', 'error');
     }
+    if (!wizard.address.trim()) return UI.toast('Enter full address or landmark', 'error');
     wizard.step = 2;
   } else if (wizard.step === 2) {
-    if (!wizard.scheduledStart) {
-      UI.toast('Choose start date & time', 'error');
-      return;
-    }
+    if (!wizard.scheduledStart) return UI.toast('Choose start date & time', 'error');
     if (!Number(wizard.durationHrs) || Number(wizard.durationHrs) < 1) {
-      UI.toast('Duration must be at least 1 hour', 'error');
-      return;
+      return UI.toast('Duration must be at least 1 hour', 'error');
     }
     if (!Number(wizard.guardsRequired) || Number(wizard.guardsRequired) < 1) {
-      UI.toast('At least 1 guard required', 'error');
-      return;
+      return UI.toast('At least 1 guard required', 'error');
     }
     wizard.step = 3;
   }
@@ -1127,15 +1432,9 @@ function confirmBooking() {
     Number(wizard.guardsRequired) || 2
   );
 
-  const areaCenters = {
-    area_blr_c: [12.9756, 77.6045],
-    area_blr_n: [13.0358, 77.5970],
-    area_blr_s: [12.9250, 77.5938],
-    area_mys:   [12.2958, 76.6394],
-  };
-  const center = areaCenters[wizard.areaId] || [12.9716, 77.5946];
-  const lat = center[0] + (Math.random() - 0.5) * 0.03;
-  const lng = center[1] + (Math.random() - 0.5) * 0.03;
+  const center = AREA_CENTERS[wizard.areaId] || AREA_CENTERS.area_blr_c;
+  const lat = wizard.lat != null ? wizard.lat : center.lat;
+  const lng = wizard.lng != null ? wizard.lng : center.lng;
 
   Store.update(s => {
     s.bookings = s.bookings || {};
@@ -1149,6 +1448,9 @@ function confirmBooking() {
       areaName: selectedArea.name,
       address: wizard.address,
       lat, lng,
+      locationAccuracy: wizard.locationAccuracy || null,
+      locationSource: wizard.locationSource || 'AREA_CENTER',
+      locationPickedAt: wizard.locationPickedAt || now,
       scheduledStart: wizard.scheduledStart,
       durationHrs: Number(wizard.durationHrs) || 8,
       guardsRequired: Number(wizard.guardsRequired) || 2,
@@ -1162,17 +1464,14 @@ function confirmBooking() {
       paymentStatus: 'UNPAID',
       createdAt: now,
       timeline: [
-        { status: 'REQUEST_RECEIVED', at: now, by: 'customer' },
+        { status: 'REQUEST_RECEIVED', at: now, by: 'customer', note: `Location: ${wizard.lat?.toFixed(4)}, ${wizard.lng?.toFixed(4)}` },
         { status: 'AWAITING_AGENCY', at: now, by: 'system' },
       ],
     };
   });
 
   UI.toast(`Booking ${ref} created — waiting for agency`, 'success');
-  wizard = {
-    step: 1, categoryId: null, areaId: null, address: '', scheduledStart: '',
-    durationHrs: 8, guardsRequired: 2, requirements: '', selectedAgencyId: null,
-  };
+  resetWizard();
   location.hash = `#/booking/${bookingId}`;
 }
 
@@ -1270,6 +1569,7 @@ function exportMyBookings() {
       Guards: b.guardsRequired, Agency: b.agencyName || '',
       Guard: b.assignedGuardName || '', Status: b.status,
       Total: b.price?.total || 0, Payment: b.paymentStatus,
+      Lat: b.lat || '', Lng: b.lng || '',
     })),
     'my-bookings.csv'
   );
@@ -1309,6 +1609,7 @@ function renderBookingDetailPage(id) {
           <div><strong>Scheduled:</strong> ${UI.fmtDateTime(b.scheduledStart)}</div>
           <div><strong>Duration:</strong> ${b.durationHrs}h · ${b.guardsRequired} guard(s)</div>
           <div><strong>Address:</strong> ${escapeHtml(b.address)}</div>
+          <div><strong>Exact Coordinates:</strong> ${b.lat != null ? `${Number(b.lat).toFixed(5)}, ${Number(b.lng).toFixed(5)}` : '—'} ${b.locationSource ? `(${escapeHtml(b.locationSource.replace('_', ' '))}${b.locationAccuracy ? ' ±' + b.locationAccuracy + 'm' : ''})` : ''}</div>
           ${b.requirements ? `<div><strong>Requirements:</strong> ${escapeHtml(b.requirements)}</div>` : ''}
           <div><strong>Agency:</strong> ${escapeHtml(b.agencyName || 'Not assigned yet')}</div>
           <div><strong>Guard:</strong> ${escapeHtml(b.assignedGuardName || 'Not assigned yet')}</div>
@@ -1390,7 +1691,7 @@ function cancelMyBooking(id) {
   });
 }
 
-/* ── Live Tracking Page (surgical updates, no map flicker) ───────────── */
+/* ── Live Tracking Page ──────────────────────────────────────────────── */
 function renderTrackingPage(id) {
   const b = state.bookings[id];
   if (!b || b.customerId !== getMyId()) {
@@ -1436,6 +1737,7 @@ function renderTrackingPage(id) {
           <div style="font-size: 13px; line-height: 1.7;">
             <div>${escapeHtml(b.address)}</div>
             <div style="color: var(--muted); font-size: 12px; margin-top: 4px;">
+              ${b.lat != null ? `${Number(b.lat).toFixed(5)}, ${Number(b.lng).toFixed(5)}<br>` : ''}
               ${UI.fmtDateTime(b.scheduledStart)} · ${b.durationHrs}h
             </div>
           </div>

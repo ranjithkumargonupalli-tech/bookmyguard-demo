@@ -1620,3 +1620,84 @@
     font-size: 14px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   WIZARD EXACT LOCATION PICKER
+   ═══════════════════════════════════════════════════════════════ */
+
+.wz-loc-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.wz-map-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  background: var(--bg);
+}
+
+#wz-map {
+  width: 100%;
+  height: 230px;
+  z-index: 1;
+}
+
+.wz-coord-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.wz-coord-badge.gps {
+  background: var(--success-light);
+  color: #166534;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+[data-theme="dark"] .wz-coord-badge.gps {
+  background: #0d3a2a;
+  color: #6ee7b7;
+}
+
+.wz-coord-badge.pin {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  border-color: rgba(49, 86, 217, 0.3);
+}
+
+[data-theme="dark"] .wz-coord-badge.pin {
+  background: #1e2a55;
+  color: #93b4ff;
+}
+
+.wz-map-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 500;
+  background: rgba(255, 255, 255, 0.9);
+  color: #172033;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .wz-map-hint {
+  background: rgba(19, 28, 46, 0.9);
+  color: #e8eefc;
+}
